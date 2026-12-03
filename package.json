@@ -1,0 +1,7 @@
+{
+  "name": "k-era-store",
+  "version": "1.0.0",
+  "private": true,
+  "description": "K-ERA fashion e-commerce website with Supabase and Paystack",
+  "dependencies": { "@supabase/supabase-js": "^2.49.1" }
+}

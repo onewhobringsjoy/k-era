@@ -1,0 +1,37 @@
+const { createClient } = require('@supabase/supabase-js');
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  try {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token) return res.status(401).json({ error: 'Sign in is required.' });
+    const db = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const { data: { user }, error: authError } = await db.auth.getUser(token);
+    if (authError || !user) return res.status(401).json({ error: 'Invalid session.' });
+    const body = req.body || {};
+    const { customer_name, customer_email, customer_phone, delivery_method, delivery_address, payment_method, customer_note, items } = body;
+    if (!customer_name || !customer_email || !customer_phone || !Array.isArray(items) || !items.length) return res.status(400).json({ error: 'Please provide customer details and at least one item.' });
+    if (!['delivery','pickup'].includes(delivery_method) || !['online','pickup'].includes(payment_method)) return res.status(400).json({ error: 'Invalid delivery or payment method.' });
+    if (payment_method === 'pickup' && delivery_method !== 'pickup') return res.status(400).json({ error: 'Payment on pickup is only available for store pickup.' });
+    if (delivery_method === 'delivery' && !String(delivery_address || '').trim()) return res.status(400).json({ error: 'Delivery address is required.' });
+    if (items.length > 30) return res.status(400).json({ error: 'Too many different products in one order.' });
+    if (items.some(i => !i.product_id || !['S','M','L','XL','XXL','XS','XXXL'].includes(i.size) || !Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1 || Number(i.quantity) > 20)) return res.status(400).json({ error: 'Invalid product, size or quantity.' });
+    const ids = [...new Set(items.map(i => i.product_id))];
+    const { data: products, error: productError } = await db.from('products').select('id,name,price,stock,is_active,sizes').in('id', ids);
+    if (productError) throw productError;
+    const productMap = new Map((products || []).map(p => [p.id,p]));
+    let subtotal = 0; const snapshot = [];
+    for (const item of items) {
+      const product = productMap.get(item.product_id);
+      if (!product || !product.is_active) return res.status(400).json({ error: 'A selected product is unavailable. Refresh the shop and try again.' });
+      if (product.sizes?.length && !product.sizes.includes(item.size)) return res.status(400).json({ error: `Size ${item.size} is unavailable for ${product.name}.` });
+      if (product.stock < Number(item.quantity)) return res.status(400).json({ error: `${product.name} does not have enough stock.` });
+      const line = Number(product.price) * Number(item.quantity); subtotal += line;
+      snapshot.push({ product_id: product.id, name: product.name, unit_price: Number(product.price), size: item.size, quantity: Number(item.quantity), line_total: line });
+    }
+    const orderNumber = `KER-${Date.now().toString().slice(-9)}-${Math.floor(Math.random()*90+10)}`;
+    const order = { user_id: user.id, order_number: orderNumber, customer_name: String(customer_name).trim().slice(0,120), customer_email: String(customer_email).trim().slice(0,254), customer_phone: String(customer_phone).trim().slice(0,40), delivery_method, delivery_address: delivery_method === 'delivery' ? String(delivery_address).trim().slice(0,1000) : null, payment_method, subtotal, delivery_fee: 0, total: subtotal, status: payment_method === 'pickup' ? 'awaiting_pickup_payment' : 'pending_payment', payment_status: payment_method === 'pickup' ? 'unpaid' : 'pending', customer_note: String(customer_note || '').trim().slice(0,1000), items: snapshot };
+    const { data: created, error: insertError } = await db.from('orders').insert(order).select('id,order_number,total,payment_method').single();
+    if (insertError) throw insertError;
+    return res.status(201).json({ order: created });
+  } catch (e) { console.error(e); return res.status(500).json({ error: e.message || 'Could not create order.' }); }
+};
