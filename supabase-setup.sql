@@ -37,8 +37,11 @@ drop trigger if exists protect_profile_role_trigger on public.profiles;
 create trigger protect_profile_role_trigger before update on public.profiles
 for each row execute procedure public.protect_profile_role();
 
+create sequence if not exists public.kera_product_sku_seq start 1;
+
 create table if not exists public.products (
   id uuid primary key default gen_random_uuid(),
+  sku text not null unique default ('KER-' || lpad(nextval('public.kera_product_sku_seq')::text, 6, '0')),
   name text not null,
   category text not null,
   price numeric(12,2) not null check (price >= 0),

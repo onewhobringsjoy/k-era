@@ -122,3 +122,7 @@ The server verifies the Paystack transaction status, NGN currency, order owner, 
 - `seed-products.sql` — original catalogue seed data.
 - `api/orders/create.js` — server-side order creation and price validation.
 - `api/paystack/` — secure Paystack initialize, verify, and webhook handlers.
+
+
+## Automatic product serial numbers (SKU)
+For an existing K-ERA Supabase project, run `sku-migration.sql` once in the Supabase SQL Editor before deploying this version. New products will receive an automatic unique product SKU (KER-000001, etc.). The website also displays a variant code formed from the product SKU, colour and size, so each ordered colour/size combination can be identified. Do not run the migration repeatedly unless needed; it is safe to re-run.

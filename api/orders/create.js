@@ -16,7 +16,7 @@ module.exports = async (req, res) => {
     if (items.length > 30) return res.status(400).json({ error: 'Too many different products in one order.' });
     if (items.some(i => !i.product_id || typeof i.size !== 'string' || !i.size.trim() || typeof i.color !== 'string' || !i.color.trim() || !Number.isInteger(Number(i.quantity)) || Number(i.quantity) < 1 || Number(i.quantity) > 20)) return res.status(400).json({ error: 'Invalid product, size or quantity.' });
     const ids = [...new Set(items.map(i => i.product_id))];
-    const { data: products, error: productError } = await db.from('products').select('id,name,price,stock,is_active,sizes,colors').in('id', ids);
+    const { data: products, error: productError } = await db.from('products').select('id,name,sku,price,stock,is_active,sizes,colors').in('id', ids);
     if (productError) throw productError;
     const productMap = new Map((products || []).map(p => [p.id,p]));
     let subtotal = 0; const snapshot = [];
@@ -30,7 +30,9 @@ module.exports = async (req, res) => {
       if (!availableColors.length && selectedColor !== 'Default') return res.status(400).json({ error: `Please refresh and select the available colour for ${product.name}.` });
       if (product.stock < Number(item.quantity)) return res.status(400).json({ error: `${product.name} does not have enough stock.` });
       const line = Number(product.price) * Number(item.quantity); subtotal += line;
-      snapshot.push({ product_id: product.id, name: product.name, unit_price: Number(product.price), color: availableColors.length ? availableColors.find(c => c.toLowerCase() === selectedColor.toLowerCase()) : 'Not specified', size: item.size, quantity: Number(item.quantity), line_total: line });
+      const skuPart = value => String(value || 'NA').normalize('NFKD').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toUpperCase().slice(0, 10) || 'NA';
+      const variantSku = `${product.sku || 'KER-PENDING'}-${skuPart(availableColors.length ? availableColors.find(c => c.toLowerCase() === selectedColor.toLowerCase()) : 'NA')}-${skuPart(item.size)}`;
+      snapshot.push({ product_id: product.id, product_sku: product.sku || null, variant_sku: variantSku, name: product.name, unit_price: Number(product.price), color: availableColors.length ? availableColors.find(c => c.toLowerCase() === selectedColor.toLowerCase()) : 'Not specified', size: item.size, quantity: Number(item.quantity), line_total: line });
     }
     const orderNumber = `KER-${Date.now().toString().slice(-9)}-${Math.floor(Math.random()*90+10)}`;
     const order = { user_id: user.id, order_number: orderNumber, customer_name: String(customer_name).trim().slice(0,120), customer_email: String(customer_email).trim().slice(0,254), customer_phone: String(customer_phone).trim().slice(0,40), delivery_method, delivery_address: delivery_method === 'delivery' ? String(delivery_address).trim().slice(0,1000) : null, payment_method, subtotal, delivery_fee: 0, total: subtotal, status: payment_method === 'pickup' ? 'awaiting_pickup_payment' : 'pending_payment', payment_status: payment_method === 'pickup' ? 'unpaid' : 'pending', customer_note: String(customer_note || '').trim().slice(0,1000), items: snapshot };
