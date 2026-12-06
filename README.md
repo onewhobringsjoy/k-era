@@ -1,3 +1,12 @@
+
+## Automatic stock reservation (new)
+
+After deploying this update, run `stock-reservation-migration.sql` once in the Supabase SQL Editor. The migration reserves stock atomically when a new order is inserted, combines duplicate product lines by product ID, releases stock when an order is cancelled/deleted or its reservation expires, and commits the deduction when payment is confirmed. Online orders reserve stock for 15 minutes; payment-on-pickup orders reserve stock for 24 hours. Expiry cleanup is scheduled every minute using Supabase `pg_cron`. Existing orders are not retroactively reserved.
+
+The `products.stock` value represents **currently available stock** after active reservations. When manually editing stock in the admin dashboard, enter the available quantity, not the total quantity including items already reserved for pending orders.
+
+The migration removes the customer direct-insert policy on `orders`; checkout must go through `/api/orders/create`, which uses the server-side service-role key. Do not expose that key in browser code.
+
 # K-ERA Store — deployment and setup
 
 This project upgrades the supplied K-ERA storefront and keeps its visual identity. It includes a customer account area, product catalogue, shopping cart, checkout, order history, review submission with admin approval, an admin dashboard, Supabase Storage uploads, and Paystack server-side payment initialization/verification.

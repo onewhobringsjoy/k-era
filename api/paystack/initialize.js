@@ -11,7 +11,7 @@ module.exports = async (req, res) => {
     if (!order_id) return res.status(400).json({ error: 'Order ID is required.' });
     const { data: order, error } = await supabase.from('orders').select('*').eq('id', order_id).eq('user_id', user.id).single();
     if (error || !order) return res.status(404).json({ error: 'Order not found.' });
-    if (order.payment_method !== 'online' || order.payment_status === 'paid') return res.status(400).json({ error: 'This order cannot be paid online.' });
+    if (order.payment_method !== 'online' || order.payment_status === 'paid' || order.status === 'cancelled' || order.stock_reserved !== true || !order.reservation_expires_at || new Date(order.reservation_expires_at).getTime() <= Date.now()) return res.status(400).json({ error: 'This order is no longer reserved for online payment. Please place a new order.' });
     if (!process.env.PAYSTACK_SECRET_KEY || !process.env.APP_URL) return res.status(500).json({ error: 'Payment gateway is not configured by the site administrator.' });
     const reference = `KERA_${order.id.replace(/-/g, '').slice(0, 20)}_${Date.now()}`;
     const response = await fetch('https://api.paystack.co/transaction/initialize', {
